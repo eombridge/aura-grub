@@ -7,6 +7,8 @@
 #      and sets GRUB_THEME, GRUB_TIMEOUT, GRUB_DEFAULT, GRUB_GFXMODE
 #   3. (--power-buttons) Appends UEFI Firmware, Reboot, Shut Down to /etc/grub.d/40_custom
 #   4. Regenerates grub.cfg via grub2-mkconfig or update-grub
+#   5. (default; disable with --no-clean-menu) Prunes submenus and non-main kernel/blank entries
+#      from grub.cfg so only each OS's main boot entry appears without empty slots
 #
 # Use --uninstall to revert /etc/default/grub, remove themes & power entries, and rebuild grub.cfg.
 
@@ -23,6 +25,7 @@ THEME="aura-light"
 TIMEOUT="5"
 DEFAULT_ENTRY="0"
 POWER_BUTTONS=false
+CLEAN_MENU=true
 UNINSTALL=false
 
 usage() {
@@ -34,6 +37,7 @@ Options:
   --timeout <seconds>              GRUB menu timeout in seconds (default: 5)
   --default <index|saved>          Default boot entry (default: 0)
   --power-buttons                  Add UEFI Firmware, Reboot, Shut Down entries
+  --no-clean-menu                  Keep all submenus and secondary kernel entries
   --uninstall                      Restore backup and remove aura-grub completely
   -h, --help                       Show this help message
 EOF
@@ -45,6 +49,7 @@ while [[ $# -gt 0 ]]; do
         --timeout)       TIMEOUT="${2:-}"; shift 2 ;;
         --default)       DEFAULT_ENTRY="${2:-}"; shift 2 ;;
         --power-buttons) POWER_BUTTONS=true; shift ;;
+        --no-clean-menu) CLEAN_MENU=false; shift ;;
         --uninstall)     UNINSTALL=true; shift ;;
         -h|--help)       usage; exit 0 ;;
         *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
@@ -159,9 +164,29 @@ set_grub_var "GRUB_DEFAULT" "$DEFAULT_ENTRY"
 set_grub_var "GRUB_GFXMODE" "\"1920x1080,auto\""
 set_grub_var "GRUB_TERMINAL_OUTPUT" "\"gfxterm\""
 
+if [[ "$CLEAN_MENU" == true ]]; then
+    set_grub_var "GRUB_DISABLE_SUBMENU" "false"
+    set_grub_var "GRUB_DISABLE_RECOVERY" "\"true\""
+    if grep -qE '^#?GRUB_ENABLE_BLSCFG=' "$GRUB_DEFAULT_FILE" || [[ -d /boot/loader/entries ]]; then
+        set_grub_var "GRUB_ENABLE_BLSCFG" "false"
+    fi
+fi
+
 if [[ "$POWER_BUTTONS" == true ]]; then
     add_power_buttons
 fi
 
 rebuild_grub_cfg
+
+if [[ "$CLEAN_MENU" == true ]]; then
+    OPTIMIZER="${SCRIPT_DIR}/src/optimize_grub_cfg.py"
+    if [[ -f "$OPTIMIZER" ]] && command -v python3 >/dev/null 2>&1; then
+        OPT_ARGS=()
+        [[ "$POWER_BUTTONS" == true ]] && OPT_ARGS+=(--drop-uefi)
+        python3 "$OPTIMIZER" "${OPT_ARGS[@]}" "$GRUB_CFG"
+    else
+        echo "Warning: python3 or $OPTIMIZER not found; skipping grub.cfg menu optimization." >&2
+    fi
+fi
+
 echo "Installed ${THEME} -> ${THEME_BASE}/${THEME}"

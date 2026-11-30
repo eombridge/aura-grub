@@ -6,10 +6,10 @@ desktop-image: "background.png"
 desktop-color: "#F4F6FB"
 
 terminal-font: "Aura Regular 14"
-terminal-left: "12%"
-terminal-top: "12%"
-terminal-width: "76%"
-terminal-height: "76%"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
 terminal-border: "0"
 
 + boot_menu {

@@ -44,6 +44,7 @@ sudo ./install.sh --theme aura-dark --timeout 5 --power-buttons
 | `--timeout <seconds>` | GRUB menu timeout in seconds | `5` |
 | `--default <index\|saved>` | Default boot entry | `0` |
 | `--power-buttons` | Add `UEFI Firmware`, `Reboot`, `Shut Down` to `/etc/grub.d/40_custom` | `false` |
+| `--no-clean-menu` | Keep all submenus and secondary kernel entries (by default, `install.sh` prunes non-main/blank slots so only each OS's main boot entry appears) | `false` |
 | `-h, --help` | Show help message | — |
 
 ### Uninstall

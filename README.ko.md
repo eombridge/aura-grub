@@ -44,6 +44,7 @@ sudo ./install.sh --theme aura-dark --timeout 5 --power-buttons
 | `--timeout <초>` | GRUB 부팅 대기 시간 (초) | `5` |
 | `--default <번호\|saved>` | 기본 부팅 항목 | `0` |
 | `--power-buttons` | `/etc/grub.d/40_custom`에 `UEFI Firmware`, `Reboot`, `Shut Down` 추가 | `false` |
+| `--no-clean-menu` | 서브메뉴 및 이전 커널 항목 유지 (기본값은 각 OS의 메인 부팅 항목만 남겨 빈칸 제거) | `false` |
 | `-h, --help` | 도움말 출력 | — |
 
 ### 제거 및 원상복구
