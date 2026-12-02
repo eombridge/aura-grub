@@ -18,6 +18,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GRUB_DEFAULT_FILE="/etc/default/grub"
 GRUB_BACKUP_FILE="/etc/default/grub.aura.bak"
 CUSTOM_40="/etc/grub.d/40_custom"
+OPTIMIZER_INSTALL_DIR="/usr/local/libexec/aura-grub"
+OPTIMIZER_INSTALLED="${OPTIMIZER_INSTALL_DIR}/optimize_grub_cfg.py"
+KERNEL_INSTALL_HOOK="/etc/kernel/install.d/99-zz-aura-grub.install"
+KERNEL_POSTINST_HOOK="/etc/kernel/postinst.d/zzz-aura-grub"
+KERNEL_POSTRM_HOOK="/etc/kernel/postrm.d/zzz-aura-grub"
 MARKER_START="# --- aura-grub power buttons start ---"
 MARKER_END="# --- aura-grub power buttons end ---"
 
@@ -105,6 +110,68 @@ remove_power_buttons() {
     fi
 }
 
+remove_clean_menu_hooks() {
+    rm -f "$KERNEL_INSTALL_HOOK" "$KERNEL_POSTINST_HOOK" "$KERNEL_POSTRM_HOOK"
+    rm -rf "$OPTIMIZER_INSTALL_DIR"
+}
+
+install_clean_menu_hooks() {
+    local src_optimizer="${SCRIPT_DIR}/src/optimize_grub_cfg.py"
+    if [[ ! -f "$src_optimizer" ]]; then
+        return
+    fi
+
+    install -d -m 0755 "$OPTIMIZER_INSTALL_DIR"
+    install -m 0755 "$src_optimizer" "$OPTIMIZER_INSTALLED"
+
+    # Fedora / systemd kernel-install: runs after 99-grub-mkconfig.install
+    if [[ -d /etc/kernel/install.d || -d /usr/lib/kernel/install.d ]]; then
+        install -d -m 0755 /etc/kernel/install.d
+        cat > "$KERNEL_INSTALL_HOOK" <<EOF
+#!/usr/bin/env bash
+# Managed by aura-grub — re-apply grub.cfg cleanup after kernel-install rebuilds grub.cfg.
+
+case "\${1:-}" in
+    add|remove)
+        if [[ -f "${OPTIMIZER_INSTALLED}" ]] && command -v python3 >/dev/null 2>&1; then
+            for cfg in /boot/grub2/grub.cfg /boot/grub/grub.cfg; do
+                if [[ -f "\$cfg" ]]; then
+                    python3 "${OPTIMIZER_INSTALLED}" "\$cfg" >/dev/null 2>&1 || true
+                    break
+                fi
+            done
+        fi
+        ;;
+esac
+exit 0
+EOF
+        chmod 0755 "$KERNEL_INSTALL_HOOK"
+    fi
+
+    # Debian / Ubuntu: runs after zz-update-grub on kernel install/remove
+    for hook in "$KERNEL_POSTINST_HOOK" "$KERNEL_POSTRM_HOOK"; do
+        local hook_dir
+        hook_dir="$(dirname "$hook")"
+        if [[ -d "$hook_dir" ]]; then
+            cat > "$hook" <<EOF
+#!/usr/bin/env bash
+# Managed by aura-grub — re-apply grub.cfg cleanup after update-grub rebuilds grub.cfg.
+
+if [[ -f "${OPTIMIZER_INSTALLED}" ]] && command -v python3 >/dev/null 2>&1; then
+    for cfg in /boot/grub/grub.cfg /boot/grub2/grub.cfg; do
+        if [[ -f "\$cfg" ]]; then
+            python3 "${OPTIMIZER_INSTALLED}" "\$cfg" >/dev/null 2>&1 || true
+            break
+        fi
+    done
+fi
+exit 0
+EOF
+            chmod 0755 "$hook"
+        fi
+    done
+}
+
 add_power_buttons() {
     remove_power_buttons
     cat >> "$CUSTOM_40" <<EOF
@@ -131,6 +198,7 @@ if [[ "$UNINSTALL" == true ]]; then
     echo "Uninstalling aura-grub..."
     rm -rf "${THEME_BASE}/aura-light" "${THEME_BASE}/aura-dark"
     remove_power_buttons
+    remove_clean_menu_hooks
     if [[ -f "$GRUB_BACKUP_FILE" ]]; then
         cp -a "$GRUB_BACKUP_FILE" "$GRUB_DEFAULT_FILE"
         rm -f "$GRUB_BACKUP_FILE"
@@ -184,9 +252,12 @@ if [[ "$CLEAN_MENU" == true ]]; then
         OPT_ARGS=()
         [[ "$POWER_BUTTONS" == true ]] && OPT_ARGS+=(--drop-uefi)
         python3 "$OPTIMIZER" "${OPT_ARGS[@]}" "$GRUB_CFG"
+        install_clean_menu_hooks
     else
         echo "Warning: python3 or $OPTIMIZER not found; skipping grub.cfg menu optimization." >&2
     fi
+else
+    remove_clean_menu_hooks
 fi
 
 echo "Installed ${THEME} -> ${THEME_BASE}/${THEME}"

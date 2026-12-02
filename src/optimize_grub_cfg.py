@@ -86,6 +86,9 @@ SPECIFIC_ICON_CLASSES = frozenset(
     }
 )
 
+# All icon classes that have a matching PNG in themes/*/icons/
+AVAILABLE_ICON_CLASSES = SPECIFIC_ICON_CLASSES | frozenset({"linux", "gnu-linux", "recovery"})
+
 DEFAULT_ESP_MOUNT_POINTS = (
     Path("/boot/efi"),
     Path("/efi"),
@@ -584,10 +587,13 @@ def optimize_grub_cfg_text(
                     block_lines[0] = inject_class(block_lines[0], fallback)
                 elif not (lower_classes & SPECIFIC_ICON_CLASSES):
                     # e.g., 30_os-prober emits `--class gnu-linux --class gnu --class os`
-                    # without a distro-specific class; prepend one if recognized.
+                    # without a distro-specific class; prepend one if recognized, or fall
+                    # back to `linux` when none of the existing classes map to an icon.
                     specific = infer_specific_class(title)
                     if specific:
                         block_lines[0] = inject_class(block_lines[0], specific, prepend=True)
+                    elif not (lower_classes & AVAILABLE_ICON_CLASSES):
+                        block_lines[0] = inject_class(block_lines[0], "linux", prepend=True)
 
                 out.extend(block_lines)
                 kept.append(clean_title)
